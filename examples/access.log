@@ -1,0 +1,6 @@
+198.51.100.30 - - [15/Nov/2026:10:10:01 +0000] "GET / HTTP/1.1" 200 5120 "-" "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+198.51.100.30 - - [15/Nov/2026:10:10:02 +0000] "GET /static/app.js HTTP/1.1" 200 20480 "https://www.example.com/" "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+203.0.113.21 - - [15/Nov/2026:10:11:00 +0000] "GET /.env HTTP/1.1" 404 153 "-" "Mozilla/5.0 zgrab/0.x"
+203.0.113.21 - - [15/Nov/2026:10:11:01 +0000] "GET /.git/config HTTP/1.1" 404 153 "-" "Mozilla/5.0 zgrab/0.x"
+203.0.113.33 - - [15/Nov/2026:10:12:00 +0000] "GET /download?file=..%2f..%2f..%2fetc%2fpasswd HTTP/1.1" 400 0 "-" "curl/8.5.0"
+203.0.113.35 - - [15/Nov/2026:10:13:00 +0000] "GET /item?id=1%20UNION%20SELECT%20user,password%20FROM%20users HTTP/1.1" 500 0 "-" "sqlmap/1.8#stable (https://sqlmap.org)"

