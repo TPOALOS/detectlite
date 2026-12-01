@@ -611,8 +611,8 @@ def _iter_lines(fh: Any, max_line: int, stats: ReadStats, label: str,
         yield lineno, text
 
 
-def guess_format(path: str) -> str:
-    """Pick a format from the file name (and first byte for JSON)."""
+def _format_from_name(path: str) -> Optional[str]:
+    """The format a file name clearly implies, or None when the name says nothing."""
     name = os.path.basename(path).lower()
     if name.endswith(".gz"):
         name = name[:-3]
@@ -626,7 +626,51 @@ def guess_format(path: str) -> str:
         return "auth"
     if "access" in name or "nginx" in name:
         return "nginx"
-    return "syslog"
+    if "syslog" in name or "messages" in name:
+        return "syslog"
+    return None
+
+
+def guess_format(path: str) -> str:
+    """Pick a format from the file name (and first byte for JSON)."""
+    return _format_from_name(path) or "syslog"
+
+
+# programs whose syslog lines belong to the auth log (sshd, sudo, su, account tools)
+_AUTH_PROGRAMS = {"sshd", "sudo", "su", "useradd", "usermod", "userdel", "groupadd", "groupmod", "gpasswd",
+                  "passwd", "chpasswd", "chage", "login", "systemd-logind", "polkitd", "pkexec"}
+
+
+def sniff_format(head: bytes) -> Optional[str]:
+    """Guess the format from the first bytes of a log, or None when nothing fits.
+
+    Used for stdin and for files whose name gives no hint, so that piped auth logs are not read as JSON.
+    """
+    text = head.decode("utf-8", "replace").lstrip("﻿ \t\r\n")
+    if not text:
+        return None
+    if text.startswith("["):
+        return "json"
+    if text.startswith("{"):
+        return "jsonl"
+    lines = [l for l in text.splitlines() if l.strip()]
+    if len(head) >= 4096 and len(lines) > 1:
+        lines = lines[:-1]                          # the last line may be cut off
+    lines = lines[:50]
+    if not lines:
+        return None
+    nginx = sum(1 for l in lines if parse_nginx_line(l) is not None)
+    sys_parsed = [p for p in (parse_syslog_line(l) for l in lines) if p is not None]
+    need = (len(lines) + 1) // 2
+    if nginx > len(sys_parsed) and nginx >= need:
+        return "nginx"
+    if len(sys_parsed) >= need:
+        progs = {str(f.get("Program", "")).lower() for f, _ts in sys_parsed}
+        return "auth" if progs & _AUTH_PROGRAMS else "syslog"
+    first = lines[0]
+    if first.count(",") >= 1 and len(lines) > 1 and all(l.count(",") == first.count(",") for l in lines[1:6]):
+        return "csv"
+    return None
 
 
 def _json_kind(fh: Any) -> str:
@@ -643,13 +687,23 @@ def read_events(path: str, fmt: str = "auto", *, stats: Optional[ReadStats] = No
     stats = stats if stats is not None else ReadStats()
     if fmt not in FORMATS:
         raise LogInputError(f"unknown format '{fmt}'")
-    if fmt == "auto":
-        fmt = guess_format(path) if path != "-" else "jsonl"
+    auto = fmt == "auto"
+    if auto:
+        named = _format_from_name(path) if path != "-" else None
     try:
         fh, capped, raw = _open_binary(path, max_file_bytes)
     except OSError as exc:
         raise LogInputError(f"{path}: cannot open ({exc.strerror or exc})") from None
+    if auto:
+        sniffed = None
+        if named is None:
+            try:
+                sniffed = sniff_format(fh.peek(65536)[:65536])
+            except _READ_ERRORS:
+                sniffed = None
+        fmt = named or sniffed or ("jsonl" if path == "-" else "syslog")
     stats.files += 1
+    events_before, lines_before = stats.events, stats.lines
     years = YearTracker(year)
     label = path
     source_tags = dict(FORMAT_LOGSOURCE.get(fmt, {}))
@@ -681,6 +735,10 @@ def read_events(path: str, fmt: str = "auto", *, stats: Optional[ReadStats] = No
                 stats.events += 1
                 yield Event(fields, ts, label, lineno, source_tags)
     finally:
+        read_lines = stats.lines - lines_before
+        if read_lines and stats.events == events_before:
+            stats.warn(f"{label}: none of its {read_lines} line(s) could be read as '{fmt}'; "
+                       f"pick the format with -f/--format")
         if capped.truncated:
             stats.truncated_files += 1
             stats.warn(f"{label}: stopped after {max_file_bytes} bytes (--max-file-bytes)")

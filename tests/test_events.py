@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 from detectlite.events import (LogInputError, ReadStats, YearTracker, format_ts, guess_format, iter_log_files,
-                               parse_auth_line, parse_nginx_line, parse_syslog_line, parse_timestamp, read_events)
+                               parse_auth_line, parse_nginx_line, parse_syslog_line, parse_timestamp, read_events,
+                               sniff_format)
 
 T0 = 1794736801.0  # 2026-11-15T10:00:01Z
 
@@ -330,6 +331,57 @@ class ReaderTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(guess_format("e.ndjson"), "jsonl")
         self.assertEqual(guess_format("e.csv"), "csv")
         self.assertEqual(guess_format("messages"), "syslog")
+
+
+AUTH_LINES = ("Nov 15 10:00:01 web01 sshd[1301]: Failed password for root from 203.0.113.5 port 40000 ssh2\n"
+              "Nov 15 10:00:02 web01 sshd[1302]: Failed password for root from 203.0.113.5 port 40001 ssh2\n")
+NGINX_LINE = '203.0.113.9 - - [15/Nov/2026:10:00:01 +0000] "GET /admin HTTP/1.1" 404 153 "-" "curl/8.0"\n'
+
+
+class SniffTests(TempDirMixin, unittest.TestCase):
+    def test_sniff_known_formats(self):
+        self.assertEqual(sniff_format(b'{"a": 1}\n'), "jsonl")
+        self.assertEqual(sniff_format(b'\xef\xbb\xbf  [{"a": 1}]'), "json")
+        self.assertEqual(sniff_format(AUTH_LINES.encode()), "auth")
+        self.assertEqual(sniff_format(b"Nov 15 10:00:01 web01 cron[22]: (root) CMD (run-parts /etc/cron.hourly)\n" * 2), "syslog")
+        self.assertEqual(sniff_format(NGINX_LINE.encode() * 3), "nginx")
+        self.assertEqual(sniff_format(b"time,user,cmd\n1,root,ls\n2,bob,id\n"), "csv")
+        self.assertIsNone(sniff_format(b""))
+        self.assertIsNone(sniff_format(b"hello there\nnothing to see\n"))
+
+    def test_unhinted_file_name_uses_content(self):
+        p = self.write("today.log", AUTH_LINES)
+        evs = list(read_events(p, "auto", year=2026))
+        self.assertEqual(evs[0].logsource.get("service"), "auth")
+        self.assertEqual(evs[0].fields.get("EventType"), "ssh_failed_password")
+
+    def test_file_name_still_wins_when_it_says_something(self):
+        p = self.write("syslog", AUTH_LINES)
+        evs = list(read_events(p, "auto", year=2026))
+        self.assertEqual(evs[0].logsource.get("service"), "syslog")
+
+    def test_stdin_is_sniffed(self):
+        import io
+        import sys
+        from unittest import mock
+        fake = mock.Mock()
+        fake.buffer = io.BufferedReader(io.BytesIO(AUTH_LINES.encode()))
+        with mock.patch.object(sys, "stdin", fake):
+            evs = list(read_events("-", "auto", year=2026))
+        self.assertEqual(len(evs), 2)
+        self.assertEqual(evs[0].fields.get("EventType"), "ssh_failed_password")
+
+    def test_unreadable_content_warns(self):
+        p = self.write("x.log", "\x01\x02 garbage\nmore garbage\n")
+        stats = ReadStats()
+        self.assertEqual(list(read_events(p, "auto", stats=stats)), [])
+        self.assertTrue(any("could be read as" in w for w in stats.warnings), stats.warnings)
+
+    def test_no_warning_when_events_were_read(self):
+        p = self.write("today.log", AUTH_LINES)
+        stats = ReadStats()
+        list(read_events(p, "auto", stats=stats, year=2026))
+        self.assertFalse(any("could be read as" in w for w in stats.warnings))
 
 
 class LogDiscoveryTests(TempDirMixin, unittest.TestCase):

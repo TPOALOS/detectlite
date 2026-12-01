@@ -235,7 +235,9 @@ templates, filters and field mappings/pipelines from pySigma; YAML anchors, alia
 | `syslog` | BSD syslog or RFC 3339-stamped lines | `timestamp`, `Hostname`, `Program`, `Pid`, `Message` |
 
 `auto` (the default) picks `jsonl`/`json`/`csv` by extension, `auth` for names containing `auth` or `secure`, `nginx` for
-`access` or `nginx`, and `syslog` otherwise. `.gz` files (or gzip content) are decompressed on the fly. Timestamps are
+`access` or `nginx`, and `syslog` for `syslog` or `messages`. When the name says nothing (for example `today.log`, or `-` for
+stdin) the first lines decide: JSON, nginx, auth (syslog lines from sshd, sudo, su or the account tools), plain syslog or CSV.
+A file of which no line could be read is reported with a warning, so a wrong format never passes silently as "0 alerts". `.gz` files (or gzip content) are decompressed on the fly. Timestamps are
 normalised to UTC: ISO 8601 / RFC 3339 (naive times are taken as UTC), epoch seconds/milliseconds, nginx `15/Nov/2026:10:00:01
 +0000` and syslog `Nov 15 10:00:01`. Syslog lines have no year: pass `--year` (default: the current year; a December to January
 jump inside a file moves to the next year).

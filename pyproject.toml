@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "detectlite"
-version = "1.0.1"
+version = "1.1.0"
 description = "Sigma-compatible (subset) detection rule engine for local logs with ATT&CK-mapped alerts and a starter ruleset. Defensive, read-only, no dependencies."
 readme = "README.md"
 requires-python = ">=3.9"

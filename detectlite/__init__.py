@@ -7,6 +7,6 @@ anything it reads and never touches the network.
 Not affiliated with the SigmaHQ project.
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 __all__ = ["__version__"]
