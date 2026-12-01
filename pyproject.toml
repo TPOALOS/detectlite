@@ -1,21 +1,21 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "detectlite"
-version = "1.0.0"
+version = "1.0.1"
 description = "Sigma-compatible (subset) detection rule engine for local logs with ATT&CK-mapped alerts and a starter ruleset. Defensive, read-only, no dependencies."
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "TPOALOS"}]
 keywords = ["detection-engineering", "sigma", "mitre-attack", "blue-team", "siem", "log-analysis", "threat-detection", "dfir"]
 classifiers = [
     "Environment :: Console",
     "Intended Audience :: Information Technology",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Topic :: Security",
     "Topic :: System :: Logging",
@@ -27,8 +27,11 @@ Homepage = "https://github.com/TPOALOS/detectlite"
 [project.scripts]
 detectlite = "detectlite.cli:main"
 
-[tool.setuptools]
-packages = ["detectlite"]
+[tool.setuptools.packages.find]
+include = ["detectlite", "detectlite.*"]
+namespaces = true
 
 [tool.setuptools.package-data]
-detectlite = ["rules/*/*.yml"]
+"detectlite.rules.auth" = ["*.yml"]
+"detectlite.rules.process" = ["*.yml"]
+"*" = ["*.yml"]

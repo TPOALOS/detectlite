@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Published to PyPI.
+- Packaging: SPDX licence metadata (`license = "MIT"`), which setuptools will require from February 2027.
+- Packaging: rule files are declared explicitly, so all 42 rules ship in the wheel.
+
 ## 1.0.0
 
 First release.

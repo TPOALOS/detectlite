@@ -334,7 +334,7 @@ class OtherCommandTests(CliTestBase):
     def test_version(self):
         code, out, _ = run_cli("--version")
         self.assertEqual(code, 0)
-        self.assertIn("detectlite 1.0.0", out)
+        self.assertIn("detectlite 1.0.1", out)
 
     def test_python_m_entry_point(self):
         proc = subprocess.run([sys.executable, "-m", "detectlite", "validate"], capture_output=True, cwd=ROOT, timeout=60)

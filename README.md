@@ -1,5 +1,7 @@
 # detectlite
 
+<p align="center"><img src="https://raw.githubusercontent.com/TPOALOS/detectlite/main/assets/demo.svg" alt="detectlite: detections on a sample auth.log" width="100%"></p>
+
 **Run Sigma-style detection rules over the logs you already have, with no SIEM and no dependencies.** Small teams, incident
 responders on a single box, and anyone writing detections in a pull request hit the same problem: the rule language (Sigma) is
 great, but running a rule usually means converting it for a SIEM you may not have. detectlite is a read-only toolkit for
