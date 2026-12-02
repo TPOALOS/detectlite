@@ -228,11 +228,11 @@ templates, filters and field mappings/pipelines from pySigma; YAML anchors, alia
 
 | `--format` | Source | Fields |
 |---|---|---|
-| `jsonl` / `json` | JSON Lines (streamed) or a JSON array (read whole, capped at 64 MiB) | as in the file; time from `timestamp`, `@timestamp`, `time`, `ts`, ... or `--timestamp-field` |
+| `jsonl` / `json` | JSON Lines (streamed) or a JSON array (read whole, capped at 64 MiB); `journalctl -o json` records get the `auth`/`syslog` fields | as in the file; time from `timestamp`, `@timestamp`, `time`, `ts`, ... or `--timestamp-field` |
 | `csv` | header row + rows | header names; values are strings (numeric modifiers parse them) |
 | `auth` | auth.log / secure | `EventType` (`ssh_failed_password`, `ssh_accepted`, `ssh_invalid_user`, `ssh_max_auth_exceeded`, `ssh_auth_failure`, `sudo_command`, `sudo_auth_failure`, `sudo_not_in_sudoers`, `su_failed`, `su_session`, `user_added`, `user_group_added`, `password_changed`, ...), `User`, `TargetUser`, `SrcIp`, `SrcPort`, `AuthMethod`, `CommandLine`, `Group`, plus the syslog fields |
 | `nginx` | nginx/Apache combined or common log | `SrcIp`, `Method`, `Path`, `UriPath`, `Query`, `PathDecoded` (percent-decoded up to twice), `Protocol`, `Status`, `Bytes`, `Referer`, `UserAgent`, `RemoteUser` |
-| `syslog` | BSD syslog or RFC 3339-stamped lines | `timestamp`, `Hostname`, `Program`, `Pid`, `Message` |
+| `syslog` | BSD syslog, RFC 3339-stamped or RFC 5424 lines | `timestamp`, `Hostname`, `Program`, `Pid`, `Message` |
 
 `auto` (the default) picks `jsonl`/`json`/`csv` by extension, `auth` for names containing `auth` or `secure`, `nginx` for
 `access` or `nginx`, and `syslog` for `syslog` or `messages`. When the name says nothing (for example `today.log`, or `-` for
@@ -390,7 +390,7 @@ Be clear-eyed about what this is.
 ## Development
 
 ```bash
-python3 -m unittest -v          # 489 tests, standard library only
+python3 -m unittest -v          # standard library only
 python3 -m detectlite validate && python3 -m detectlite test
 ```
 

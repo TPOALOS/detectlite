@@ -248,10 +248,16 @@ _SYSLOG_RE = re.compile(
     r" +(?P<host>\S+)"
     r" +(?P<prog>[^\s\[\]:]{1,64})(?:\[(?P<pid>\d{1,10})\])?: ?(?P<msg>.*)\Z")
 
+# RFC 5424: <pri>1 timestamp host app procid msgid [structured data] message
+_RFC5424_RE = re.compile(
+    r"^<(?P<pri>\d{1,3})>1 (?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2}))"
+    r" (?P<host>\S+) (?P<prog>\S{1,64}) (?:(?P<pid>\d{1,10})|\S+) \S+"
+    r" (?:-|(?:\[(?:[^\]\\]|\\.)*\])+)(?: (?:\ufeff)?(?P<msg>.*))?\Z")
+
 
 def parse_syslog_line(line: str, years: Optional[YearTracker] = None) -> Optional[Tuple[Dict[str, Any], Optional[float]]]:
     """Parse a BSD-syslog or RFC 3339-timestamped syslog line."""
-    m = _SYSLOG_RE.match(line)
+    m = _SYSLOG_RE.match(line) or _RFC5424_RE.match(line)
     if not m:
         return None
     ts_text = m.group("ts")
@@ -259,7 +265,7 @@ def parse_syslog_line(line: str, years: Optional[YearTracker] = None) -> Optiona
         "timestamp": ts_text,
         "Hostname": m.group("host"),
         "Program": m.group("prog"),
-        "Message": m.group("msg"),
+        "Message": m.group("msg") or "",
     }
     if m.group("pid"):
         fields["Pid"] = int(m.group("pid"))
@@ -414,6 +420,12 @@ def parse_auth_line(line: str, years: Optional[YearTracker] = None) -> Optional[
     if parsed is None:
         return None
     fields, ts = parsed
+    _apply_auth(fields)
+    return fields, ts
+
+
+def _apply_auth(fields: Dict[str, Any]) -> None:
+    """Add EventType, User, SrcIp, ... for the auth programs, from Program and Message."""
     prog = str(fields.get("Program", "")).lower()
     msg = str(fields.get("Message", ""))
     if prog == "sshd" or prog.startswith("sshd-"):
@@ -424,7 +436,6 @@ def parse_auth_line(line: str, years: Optional[YearTracker] = None) -> Optional[
         _apply(_SU_PATTERNS, msg, fields)
     elif prog in _ACCOUNT_PROGRAMS:
         _apply(_ACCOUNT_PATTERNS, msg, fields)
-    return fields, ts
 
 
 _NGINX_RE = re.compile(
@@ -637,7 +648,7 @@ def guess_format(path: str) -> str:
 
 
 # programs whose syslog lines belong to the auth log (sshd, sudo, su, account tools)
-_AUTH_PROGRAMS = {"sshd", "sudo", "su", "useradd", "usermod", "userdel", "groupadd", "groupmod", "gpasswd",
+_AUTH_PROGRAMS = {"sshd", "sshd-session", "sshd-auth", "sudo", "su", "su-l", "adduser", "useradd", "usermod", "userdel", "groupadd", "groupmod", "gpasswd",
                   "passwd", "chpasswd", "chage", "login", "systemd-logind", "polkitd", "pkexec"}
 
 
@@ -755,7 +766,34 @@ def _make_event(obj: Any, label: str, lineno: int, stats: ReadStats, years: Year
         stats.skipped_unparsed += 1
         return None
     stats.events += 1
+    if not tags and not ts_field and "MESSAGE" in obj and "SYSLOG_IDENTIFIER" in obj:
+        return _journal_event(obj, label, lineno, years)
     return Event(obj, event_timestamp(obj, ts_field, years), label, lineno, tags)
+
+
+def _journal_event(obj: Dict[str, Any], label: str, lineno: int, years: YearTracker) -> Event:
+    """One record of ``journalctl -o json``, with the same fields and logsource as a syslog or auth.log line."""
+    msg = obj.get("MESSAGE")
+    if isinstance(msg, list):                       # journald writes non-UTF-8 messages as a list of bytes
+        try:
+            msg = bytes(msg).decode("utf-8", "replace")
+        except (TypeError, ValueError):
+            msg = ""
+    fields = dict(obj)
+    fields["Program"] = str(obj.get("SYSLOG_IDENTIFIER"))
+    fields["Message"] = str(msg or "")
+    if obj.get("_HOSTNAME"):
+        fields["Hostname"] = str(obj["_HOSTNAME"])
+    pid = str(obj.get("_PID") or obj.get("SYSLOG_PID") or "")
+    if pid.isdigit():
+        fields["Pid"] = int(pid)
+    ts = parse_timestamp(obj.get("__REALTIME_TIMESTAMP"), years)
+    if ts is not None:
+        fields["timestamp"] = format_ts(ts)
+    auth = fields["Program"].lower() in _AUTH_PROGRAMS
+    if auth:
+        _apply_auth(fields)
+    return Event(fields, ts, label, lineno, dict(FORMAT_LOGSOURCE["auth" if auth else "syslog"]))
 
 
 def _read_jsonl(fh: Any, label: str, stats: ReadStats, max_line: int, years: YearTracker,

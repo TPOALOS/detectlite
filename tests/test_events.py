@@ -338,6 +338,40 @@ AUTH_LINES = ("Nov 15 10:00:01 web01 sshd[1301]: Failed password for root from 2
 NGINX_LINE = '203.0.113.9 - - [15/Nov/2026:10:00:01 +0000] "GET /admin HTTP/1.1" 404 153 "-" "curl/8.0"\n'
 
 
+class JournalAndRfc5424Tests(TempDirMixin, unittest.TestCase):
+    def test_rfc5424_line(self):
+        for sd in ("-", '[ex@1 a="b \\] c"][y k="v"]'):
+            fields, ts = parse_auth_line("<34>1 2026-11-15T10:00:01Z web01 sshd 1301 - %s Failed password for root from 203.0.113.5 port 40000 ssh2" % sd)
+            self.assertEqual(ts, T0)
+            self.assertEqual((fields["Program"], fields["Pid"], fields["Severity"]), ("sshd", 1301, 2))
+            self.assertEqual((fields["EventType"], fields["SrcIp"]), ("ssh_failed_password", "203.0.113.5"))
+        self.assertEqual(parse_syslog_line("<13>1 2026-11-15T10:00:01Z h app - - -")[0]["Message"], "")
+
+    def journal(self, **kw):
+        rec = {"MESSAGE": "Failed password for root from 203.0.113.5 port 40000 ssh2", "SYSLOG_IDENTIFIER": "sshd-session",
+               "_HOSTNAME": "web01", "_PID": "1301", "__REALTIME_TIMESTAMP": "1794736801000000"}
+        rec.update(kw)
+        return json.dumps(rec) + "\n"
+
+    def test_journalctl_json(self):
+        p = self.write("j.jsonl", self.journal() + self.journal(SYSLOG_IDENTIFIER="cron", MESSAGE="job") + self.journal(MESSAGE=list(b"Failed \xff")))
+        evs = list(read_events(p))
+        self.assertEqual(evs[0].ts, T0)
+        self.assertEqual(evs[0].logsource, {"product": "linux", "service": "auth"})
+        self.assertEqual((evs[0].fields["EventType"], evs[0].fields["SrcIp"], evs[0].fields["Pid"]), ("ssh_failed_password", "203.0.113.5", 1301))
+        self.assertEqual(evs[1].logsource["service"], "syslog")
+        self.assertTrue(evs[2].fields["Message"].startswith("Failed"))
+
+    def test_explicit_logsource_leaves_journal_records_alone(self):
+        p = self.write("j.jsonl", self.journal())
+        ev = list(read_events(p, logsource={"product": "x"}))[0]
+        self.assertEqual(ev.logsource, {"product": "x"})
+        self.assertNotIn("EventType", ev.fields)
+
+    def test_openssh_9_8_process_names_are_sniffed_as_auth(self):
+        self.assertEqual(sniff_format(AUTH_LINES.replace("sshd[", "sshd-session[").encode()), "auth")
+
+
 class SniffTests(TempDirMixin, unittest.TestCase):
     def test_sniff_known_formats(self):
         self.assertEqual(sniff_format(b'{"a": 1}\n'), "jsonl")
